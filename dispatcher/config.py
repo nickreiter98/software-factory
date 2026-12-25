@@ -27,8 +27,14 @@ class Config:
     # Usage limit: when an empty run's log matches a marker, new runs pause for usage_pause_s.
     usage_pause_s: int = 3600
     usage_limit_markers: tuple[str, ...] = ("usage limit", "rate limit", "limit reached")
-    # Merge queue. Off: the dispatcher never merges. On: it merges ci_green PRs, one per tick.
-    # Only enable after the M4 rules are built (see README "Merge safety rules").
+    # Models per stage (README "Model choice per stage").
+    spec_model: str = "claude-haiku-5-5"
+    build_model: str = "claude-sonnet-5-6"
+    review_model: str = "claude-sonnet-5-6"
+    review_rounds: int = 2  # review rejects twice in a row -> a human decides
+    # M4 merge rule 5: added plus deleted lines in one PR, above which a human merges.
+    max_changed_lines: int = 400
+    # M4 merge queue. Off by default: the dispatcher never merges. FACTORY_AUTO_MERGE=1 turns it on.
     auto_merge: bool = False
     state_db: Path = Path("~/.local/state/factory/state.db").expanduser()
     work_dir: Path = Path("~/.local/state/factory/work").expanduser()
@@ -59,4 +65,5 @@ class Config:
             push_url=f"https://github.com/{repo}.git",
             token=token,
             sandbox_cmd=(str(sandbox),),
+            auto_merge=os.environ.get("FACTORY_AUTO_MERGE") == "1",
         )
