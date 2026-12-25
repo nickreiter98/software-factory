@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Run one agent in a sandbox and collect its patch.
+#
+#   sandbox/run.sh <repo-url> <commit> <task-file> <out-dir>
+#   sandbox/run.sh --guarantees
+#
+# Needs: rootless podman, the one-time Claude login in the factory-claude volume (see README).
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+NET=factory-agent-net
+CLAUDE_VOLUME=factory-claude
+# Limits per run. Keep the sum under the Pi's RAM with room for the OS.
+LIMITS=(--memory 2560m --memory-swap 2560m --pids-limit 256 --cpus 2)
+HARDENING=(--cap-drop ALL --security-opt no-new-privileges --read-only
+           --tmpfs /tmp:rw,size=512m --tmpfs /home/agent:rw,size=1g)
+
+podman image exists factory-agent || podman build -t factory-agent "$HERE/agent"
+podman image exists factory-proxy || podman build -t factory-proxy "$HERE/proxy"
+podman network exists "$NET" || podman network create --internal "$NET" >/dev/null
+podman volume exists "$CLAUDE_VOLUME" || podman volume create "$CLAUDE_VOLUME" >/dev/null
+
+run_id="$(date +%s)-$RANDOM"
+proxy="factory-proxy-$run_id"
+
+start_proxy() {
+  # The proxy sits on the internal network (for the agent) and the default network (for the internet).
+  podman run -d --rm --name "$proxy" --network "$NET" --network podman factory-proxy >/dev/null
+  trap 'podman stop -t 2 "$proxy" >/dev/null 2>&1 || true' EXIT
+}
+
+agent_env=(-e HTTPS_PROXY=http://"$proxy":8888 -e HTTP_PROXY=http://"$proxy":8888
+           -e NO_PROXY=localhost,127.0.0.1)
+
+if [[ "${1:-}" == "--guarantees" ]]; then
+  start_proxy
+  podman run --rm --name "agent-guarantees-$run_id" --network "$NET" "${LIMITS[@]}" "${HARDENING[@]}" \
+    "${agent_env[@]}" -v "$CLAUDE_VOLUME":/home/agent/.claude factory-agent /usr/local/bin/guarantees.sh
+  exit $?
+fi
+
+repo_url="${1:?repo url}"; commit="${2:?commit}"; task="${3:?task file}"; out="${4:?out dir}"
+mkdir -p "$out"
+task_abs="$(realpath "$task")"; out_abs="$(realpath "$out")"
+
+start_proxy
+podman run --rm --name "agent-$run_id" --network "$NET" "${LIMITS[@]}" "${HARDENING[@]}" \
+  "${agent_env[@]}" \
+  -e REPO_URL="$repo_url" -e COMMIT="$commit" \
+  -v "$CLAUDE_VOLUME":/home/agent/.claude \
+  -v "$task_abs":/task/task.md:ro \
+  -v "$out_abs":/out:rw \
+  factory-agent /usr/local/bin/agent-run.sh
+echo "patch: $out_abs/run.patch"

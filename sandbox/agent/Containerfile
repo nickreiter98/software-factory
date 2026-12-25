@@ -1,0 +1,19 @@
+# Agent image: git, Node (for Claude Code), Python. Runs as a non-root user.
+FROM docker.io/library/debian:trixie-slim
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates git nodejs npm python3 \
+ && rm -rf /var/lib/apt/lists/*
+
+# --ignore-scripts: no install hooks from npm packages run during the image build.
+RUN npm install -g --ignore-scripts @anthropic-ai/claude-code \
+ && npm cache clean --force
+
+RUN useradd --create-home --uid 1000 agent
+COPY agent-run.sh /usr/local/bin/agent-run.sh
+COPY guarantees.sh /usr/local/bin/guarantees.sh
+RUN chmod 0755 /usr/local/bin/agent-run.sh /usr/local/bin/guarantees.sh
+
+USER agent
+WORKDIR /work
+ENV HOME=/home/agent
