@@ -1,0 +1,21 @@
+# Factory target: black-forest-web (freelance site, public repo).
+# The dispatcher reads this file to know where to poll for issues.
+# Changing any value is a deliberate edit to this file.
+
+[repo]
+owner = "nickreiter98"
+name = "black-forest-web"
+default_branch = "main"          # live freelance site; merges go here
+playground_branch = "factory-playground"  # M0 state: tests, lint, CI (from origin/m0)
+
+[trigger]
+label = "factory"                # issues with this label are picked up
+hold_label = "hold"              # merge safety rule 7
+
+[checks]
+# Run before any PR is opened; mirrors what CI must pass.
+local = ["python3 check.py", "uv run pytest"]
+
+[merge]
+auto_merge = false               # M4 turns this on; until then a human merges
+size_limit_lines = 400           # rule 5; adjust as needed
