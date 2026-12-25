@@ -50,4 +50,6 @@ sandbox/run.sh <repo-url> <commit> <task.md> out/run-1        # one agent run
 - Memory is capped per process, not for the whole container. The Pi's kernel boots with the memory cgroup disabled (`cgroup_disable=memory` in the device-tree bootargs), so `podman --memory` is unavailable. Many processes together could exceed 2.5 GB; the 256-process cap is the only backstop.
 - The Claude login lives in the `factory-claude` volume. A misbehaving agent can read it and spend your Claude allowance. It cannot reach GitHub with it.
 - `--dangerously-skip-permissions` is on because the container is the boundary. Permission prompts would stall a run.
-- `agent-run.sh` has not been run yet on this Pi. The guarantee checks are the first test.
+- Verified end to end once: `run.sh` gave the agent the playground task (add an icon to `legal.html`), produced a patch, and the patch passed lint, types and all 14 tests on the `m0` branch. The guarantee checks pass 12 of 12 through `run.sh`.
+- The agent's log shows a harmless "Claude configuration file not found" warning for `.claude.json`.
+- Before a run, the login volume must be owned by uid 1000 as seen from inside the container. The login step was done with the wrong mapping; it was fixed by re-owning the volume with a helper container.
