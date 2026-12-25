@@ -24,8 +24,11 @@ run_id="$(date +%s)-$RANDOM"
 proxy="factory-proxy-$run_id"
 
 start_proxy() {
-  # The proxy sits on the internal network (for the agent) and the default network (for the internet).
-  podman run -d --rm --name "$proxy" --network "$NET" --network podman factory-proxy >/dev/null
+  # The proxy sits on the default network (for the internet) and the internal network (for the agent).
+  # The proxy needs a resolver that can look up public names. The internal network's DNS
+  # (dns.podman) cannot, so the proxy gets the rootless default network's forwarder explicitly.
+  # 169.254.1.1 is podman's default gateway for rootless networking; check it if podman changes.
+  podman run -d --rm --name "$proxy" --dns 169.254.1.1 --network podman --network "$NET" factory-proxy >/dev/null
   trap 'podman stop -t 2 "$proxy" >/dev/null 2>&1 || true' EXIT
 }
 

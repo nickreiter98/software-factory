@@ -2,11 +2,12 @@
 FROM docker.io/library/debian:trixie-slim
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates git nodejs npm python3 \
+ && apt-get install -y --no-install-recommends ca-certificates curl git nodejs npm python3 \
  && rm -rf /var/lib/apt/lists/*
 
-# --ignore-scripts: no install hooks from npm packages run during the image build.
-RUN npm install -g --ignore-scripts @anthropic-ai/claude-code \
+# Install scripts run here, at image build time, not inside the agent. Claude Code's
+# install script links its native binary, so --ignore-scripts would leave it broken.
+RUN npm install -g @anthropic-ai/claude-code \
  && npm cache clean --force
 
 RUN useradd --create-home --uid 1000 agent

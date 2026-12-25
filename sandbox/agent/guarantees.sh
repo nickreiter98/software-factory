@@ -25,7 +25,8 @@ check "no GitHub token in environment" must_fail sh -c 'env | grep -Ei "^(GH_|GI
 check "no git credential store" must_fail test -e "$HOME/.git-credentials"
 check "no gh config" must_fail test -e "$HOME/.config/gh"
 
-# Network allowlist (through the proxy)
+# Network allowlist (through the proxy). The probe tool must exist, or "blocked" is a false pass.
+check "probe tool (curl) is installed" command -v curl
 check "blocked domain fails" must_fail curl -fsS -m 15 https://example.com
 check "allowed domain works (pypi)" curl -fsS -m 30 -o /dev/null https://pypi.org/simple/pip/
 check "allowed domain works (github)" curl -fsS -m 30 -o /dev/null https://github.com
