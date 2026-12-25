@@ -1,0 +1,11 @@
+# Hosts the agent may reach. One regex per line, matched against the host name.
+# Add a host here only with a reason in the commit message.
+^api\.anthropic\.com$
+^statsig\.anthropic\.com$
+^github\.com$
+^api\.github\.com$
+^codeload\.github\.com$
+^objects\.githubusercontent\.com$
+^registry\.npmjs\.org$
+^pypi\.org$
+^files\.pythonhosted\.org$
