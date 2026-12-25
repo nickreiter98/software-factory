@@ -10,7 +10,8 @@ cd /work/repo
 git checkout --quiet "$COMMIT"
 
 # The sandbox is the security boundary, so the agent runs without per-tool prompts.
-claude -p "$(cat /task/task.md)" --dangerously-skip-permissions \
+# MODEL picks the model for this run (spec check, build or review); empty means the CLI default.
+claude ${MODEL:+--model "$MODEL"} -p "$(cat /task/task.md)" --dangerously-skip-permissions \
   > /out/agent.log 2>&1 || echo "agent exited with status $?" >> /out/agent.log
 
 git add -N .

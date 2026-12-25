@@ -70,7 +70,7 @@ PROXY_LOG="$out_abs/proxy.log"
 start_proxy
 podman run --rm --name "agent-$run_id" --network "$NET" "${LIMITS[@]}" "${HARDENING[@]}" \
   "${agent_env[@]}" \
-  -e REPO_URL="$repo_url" -e COMMIT="$commit" \
+  -e REPO_URL="$repo_url" -e COMMIT="$commit" -e MODEL="${MODEL:-}" \
   -v "$CLAUDE_VOLUME":/home/agent/.claude \
   -v "$task_abs":/task/task.md:ro \
   -v "$out_abs":/out:rw \
