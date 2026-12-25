@@ -21,7 +21,9 @@ HARDENING=(--userns=keep-id:uid=1000,gid=1000 --cap-drop ALL --security-opt no-n
 
 podman image exists factory-agent || podman build -t factory-agent "$HERE/agent"
 podman image exists factory-proxy || podman build -t factory-proxy "$HERE/proxy"
-podman network exists "$NET" || podman network create --internal "$NET" >/dev/null
+# The agent network has no DNS: podman's internal DNS cannot forward public names, and a resolver
+# listed first would make the proxy's lookups fail. The agent reaches the proxy by IP (see start_proxy).
+podman network exists "$NET" || podman network create --internal --disable-dns --subnet 10.90.0.0/24 "$NET" >/dev/null
 podman volume exists "$CLAUDE_VOLUME" || podman volume create "$CLAUDE_VOLUME" >/dev/null
 
 run_id="$(date +%s)-$RANDOM"
@@ -46,10 +48,12 @@ start_proxy() {
   done
   podman exec "$proxy" getent hosts github.com >/dev/null 2>&1 || { echo "proxy cannot resolve github.com" >&2; exit 1; }
   trap 'podman logs "$proxy" > "${PROXY_LOG:-/dev/null}" 2>&1 || true; podman stop -t 2 "$proxy" >/dev/null 2>&1 || true' EXIT
+  # The agent network has no DNS, so the agent addresses the proxy by its IP on that network.
+  PROXY_IP="$(podman inspect -f "{{(index .NetworkSettings.Networks \"$NET\").IPAddress}}" "$proxy")"
+  [[ -n "$PROXY_IP" ]] || { echo "proxy has no address on $NET" >&2; exit 1; }
+  agent_env=(-e HTTPS_PROXY=http://"$PROXY_IP":8888 -e HTTP_PROXY=http://"$PROXY_IP":8888
+             -e NO_PROXY=localhost,127.0.0.1 -e CLAUDE_CONFIG_DIR=/home/agent/.claude)
 }
-
-agent_env=(-e HTTPS_PROXY=http://"$proxy":8888 -e HTTP_PROXY=http://"$proxy":8888
-           -e NO_PROXY=localhost,127.0.0.1 -e CLAUDE_CONFIG_DIR=/home/agent/.claude)
 
 if [[ "${1:-}" == "--guarantees" ]]; then
   start_proxy
