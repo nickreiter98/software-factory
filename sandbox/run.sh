@@ -14,7 +14,7 @@ CLAUDE_VOLUME=factory-claude
 # the Pi's kernel boots with the memory cgroup disabled, so podman --memory cannot be used.
 LIMITS=(--pids-limit 256 --cpus 2)
 WRAP=(bash -c 'ulimit -v 2621440; exec "$0" "$@"')
-HARDENING=(--cap-drop ALL --security-opt no-new-privileges --read-only
+HARDENING=(--userns=keep-id:uid=1000,gid=1000 --cap-drop ALL --security-opt no-new-privileges --read-only
            --tmpfs /tmp:rw,size=512m --tmpfs /home/agent:rw,size=1g --tmpfs /work:rw,size=2g)
 
 podman image exists factory-agent || podman build -t factory-agent "$HERE/agent"
