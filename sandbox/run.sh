@@ -31,6 +31,12 @@ start_proxy() {
   # (dns.podman) cannot, so the proxy gets the rootless default network's forwarder explicitly.
   # 169.254.1.1 is podman's default gateway for rootless networking; check it if podman changes.
   podman run -d --rm --name "$proxy" --dns 169.254.1.1 --network podman --network "$NET" factory-proxy >/dev/null
+  # Do not start the agent until the proxy accepts connections; otherwise the first clone races it.
+  for _ in $(seq 30); do
+    podman logs "$proxy" 2>&1 | grep -q "Accepting connections" && break
+    sleep 1
+  done
+  podman logs "$proxy" 2>&1 | grep -q "Accepting connections" || { echo "proxy did not start" >&2; exit 1; }
   trap 'podman stop -t 2 "$proxy" >/dev/null 2>&1 || true' EXIT
 }
 
