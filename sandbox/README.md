@@ -16,6 +16,8 @@ sudo systemctl daemon-reload
 # Log out and back in (or reboot) so the delegation takes effect.
 ```
 
+(The memory controller step is not needed: the kernel disables memory cgroups on this Pi, so per-process limits are used instead.)
+
 Then log Claude in once, inside the volume the agent will use. Build the image first, then start an interactive session and type `/login` at its prompt:
 
 ```bash
@@ -40,11 +42,12 @@ sandbox/run.sh <repo-url> <commit> <task.md> out/run-1        # one agent run
 | Not root, no privilege gain | `--user` 1000, `--cap-drop ALL`, `no-new-privileges` |
 | No GitHub credentials | none are passed in; checked by `guarantees.sh` |
 | Egress only to the allowlist | agent network is `--internal`; traffic goes via the tinyproxy filter in `proxy/filter` |
-| Memory 2.5 GB, processes 256, 2 CPUs | podman flags in `run.sh` |
+| Memory 2.5 GB per process, processes 256, 2 CPUs | `ulimit -v` in `run.sh`; podman limits in `run.sh` |
 | Container is removed after the run | `--rm`; proxy stopped by a shell trap |
 
 ## Known limits
 
+- Memory is capped per process, not for the whole container. The Pi's kernel boots with the memory cgroup disabled (`cgroup_disable=memory` in the device-tree bootargs), so `podman --memory` is unavailable. Many processes together could exceed 2.5 GB; the 256-process cap is the only backstop.
 - The Claude login lives in the `factory-claude` volume. A misbehaving agent can read it and spend your Claude allowance. It cannot reach GitHub with it.
 - `--dangerously-skip-permissions` is on because the container is the boundary. Permission prompts would stall a run.
 - `agent-run.sh` has not been run yet on this Pi. The guarantee checks are the first test.

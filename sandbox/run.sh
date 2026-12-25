@@ -10,8 +10,10 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 NET=factory-agent-net
 CLAUDE_VOLUME=factory-claude
-# Limits per run. Keep the sum under the Pi's RAM with room for the OS.
-LIMITS=(--memory 2560m --memory-swap 2560m --pids-limit 256 --cpus 2)
+# Limits per run. Memory is capped per process (ulimit -v, 2.5 GB), not per container:
+# the Pi's kernel boots with the memory cgroup disabled, so podman --memory cannot be used.
+LIMITS=(--pids-limit 256 --cpus 2)
+WRAP=(bash -c 'ulimit -v 2621440; exec "$0" "$@"')
 HARDENING=(--cap-drop ALL --security-opt no-new-privileges --read-only
            --tmpfs /tmp:rw,size=512m --tmpfs /home/agent:rw,size=1g)
 
@@ -38,7 +40,7 @@ agent_env=(-e HTTPS_PROXY=http://"$proxy":8888 -e HTTP_PROXY=http://"$proxy":888
 if [[ "${1:-}" == "--guarantees" ]]; then
   start_proxy
   podman run --rm --name "agent-guarantees-$run_id" --network "$NET" "${LIMITS[@]}" "${HARDENING[@]}" \
-    "${agent_env[@]}" -v "$CLAUDE_VOLUME":/home/agent/.claude factory-agent /usr/local/bin/guarantees.sh
+    "${agent_env[@]}" -v "$CLAUDE_VOLUME":/home/agent/.claude factory-agent "${WRAP[@]}" /usr/local/bin/guarantees.sh
   exit $?
 fi
 
@@ -53,5 +55,5 @@ podman run --rm --name "agent-$run_id" --network "$NET" "${LIMITS[@]}" "${HARDEN
   -v "$CLAUDE_VOLUME":/home/agent/.claude \
   -v "$task_abs":/task/task.md:ro \
   -v "$out_abs":/out:rw \
-  factory-agent /usr/local/bin/agent-run.sh
+  factory-agent "${WRAP[@]}" /usr/local/bin/agent-run.sh
 echo "patch: $out_abs/run.patch"
