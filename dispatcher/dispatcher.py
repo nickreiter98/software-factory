@@ -147,7 +147,14 @@ def _usage_paused(state: State) -> bool:
 
 
 def _update_ci(cfg: Config, gh: GitHubAPI, state: State) -> None:
-    for row in state.with_status("pr_open"):
+    for row in state.with_status("pr_open") + state.with_status("ci_failed"):
+        live_head = gh.pull(row["pr"])["head"]["sha"]
+        if live_head != row["head_sha"]:
+            # A commit was pushed to the PR since its CI ran: the old result no longer applies.
+            state.set(row["number"], "pr_open", pr=row["pr"], head_sha=live_head)
+            continue
+        if row["status"] == "ci_failed":
+            continue
         runs = [r for r in gh.check_runs(row["head_sha"]) if r["name"] == "ci"]
         if not runs or runs[0]["status"] != "completed":
             continue

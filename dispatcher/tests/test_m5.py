@@ -152,3 +152,18 @@ def test_usage_markers_are_matched_case_insensitively(tmp_path: Path, marker: st
     out.mkdir(parents=True)
     (out / "agent.log").write_text(f"Something about The {marker.upper()}.")
     assert usage_limited(cfg, 1) is True
+
+
+def test_failed_ci_follows_a_pushed_fix(tmp_path: Path, origin: Path) -> None:
+    # A new commit on the PR after a failed CI run: the old failure must not stick to the issue.
+    cfg = _config(tmp_path, origin, _sandbox(tmp_path, PATCH))
+    gh = FakeGitHub([], origin)
+    gh.heads = {7: "fixed-sha"}
+    state = State(cfg.state_db)
+    state.set(5, "ci_failed", pr=7, head_sha="broken-sha")
+
+    tick(cfg, gh, state)
+
+    row = state.get(5)
+    assert row["status"] == "pr_open" and row["head_sha"] == "fixed-sha"  # type: ignore[index]
+    assert not any("CI failed" in body for _, body in gh.comments)

@@ -61,7 +61,12 @@ class FakeGitHub:
         return self.checks.get(sha, [])
 
     def pull(self, number: int) -> dict[str, Any]:
-        return {"title": f"PR {number}", "head": {"sha": self.heads[number]}}
+        if number in self.heads:
+            sha = self.heads[number]
+        else:  # default: the PR head is the branch's current commit on the origin
+            pr = next(p for p in self.prs if p["number"] == number)
+            sha = self.branch_sha(pr["head"])
+        return {"title": f"PR {number}", "head": {"sha": sha}}
 
     def behind_by(self, base: str, sha: str) -> int:
         number = next((n for n, s in self.heads.items() if s == sha), None)
