@@ -36,6 +36,12 @@ class FakeGitHub:
         self.comments: list[tuple[int, str]] = []
         self.prs: list[dict[str, Any]] = []
         self.checks: dict[str, list[dict[str, Any]]] = {}
+        # Merge-queue fakes: heads and behind counts are set by each test; merges are recorded.
+        self.heads: dict[int, str] = {}
+        self.behind: dict[int, int] = {}
+        self.labels: dict[int, set[str]] = {}
+        self.merged: list[int] = []
+        self.updated: list[int] = []
 
     def list_issues(self, label: str) -> list[dict[str, Any]]:
         return [i for i in self.issues if any(lbl["name"] == label for lbl in i["labels"])]
@@ -53,6 +59,23 @@ class FakeGitHub:
 
     def check_runs(self, sha: str) -> list[dict[str, Any]]:
         return self.checks.get(sha, [])
+
+    def pull(self, number: int) -> dict[str, Any]:
+        return {"title": f"PR {number}", "head": {"sha": self.heads[number]}}
+
+    def behind_by(self, base: str, sha: str) -> int:
+        number = next((n for n, s in self.heads.items() if s == sha), None)
+        return self.behind.get(number, 0) if number is not None else 0
+
+    def update_branch(self, number: int) -> None:
+        self.updated.append(number)
+        self.behind[number] = 0
+
+    def merge_pr(self, number: int, sha: str, title: str) -> None:
+        self.merged.append(number)
+
+    def issue_labels(self, number: int) -> set[str]:
+        return self.labels.get(number, set())
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -188,14 +211,18 @@ def test_pause_file_stops_everything(tmp_path: Path, origin: Path) -> None:
     assert state.all() == []
 
 
-def test_restart_marks_interrupted_builds_failed(tmp_path: Path, origin: Path) -> None:
+def test_restart_requeues_then_fails_interrupted_builds(tmp_path: Path, origin: Path) -> None:
     cfg = _config(tmp_path, origin, _sandbox(tmp_path, PATCH))
     gh = FakeGitHub([], origin)
     state = State(cfg.state_db)
     state.set(3, "building")
 
-    recover(state, gh)
+    recover(cfg, state, gh)  # first interruption: retried
+    assert state.get(3)["status"] == "queued"  # type: ignore[index]
+    assert state.get(3)["attempts"] == 1  # type: ignore[index]
 
+    state.set(3, "building", attempts=1)
+    recover(cfg, state, gh)  # second interruption: the retry limit is reached
     assert state.get(3)["status"] == "failed"  # type: ignore[index]
-    assert "interrupted" in (state.get(3)["note"] or "")  # type: ignore[index]
+    assert "retry limit" in (state.get(3)["note"] or "")  # type: ignore[index]
     assert any(number == 3 for number, _ in gh.comments)

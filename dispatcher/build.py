@@ -42,6 +42,25 @@ def run_sandbox(cfg: Config, number: int, base_sha: str, task_text: str) -> Buil
     return Built(patch=patch, held_paths=held)
 
 
+def usage_limited(cfg: Config, number: int) -> bool:
+    """True if the agent's log for this issue shows it hit its usage limit."""
+    log = cfg.work_dir / f"issue-{number}" / "out" / "agent.log"
+    if not log.exists():
+        return False
+    text = log.read_text(errors="replace").lower()
+    return any(marker in text for marker in cfg.usage_limit_markers)
+
+
+def stop_leftovers() -> None:
+    """Stop agent and proxy containers left by a process that died mid-run (for example after a reboot)."""
+    listed = subprocess.run(
+        ["podman", "ps", "-a", "--format", "{{.Names}}"], capture_output=True, text=True, check=False
+    )
+    stale = [n for n in listed.stdout.split() if n.startswith(("agent-", "factory-proxy-"))]
+    if stale:
+        subprocess.run(["podman", "rm", "-f", *stale], capture_output=True, check=False)
+
+
 def publish(cfg: Config, number: int, branch: str, base_sha: str, patch: str, title: str) -> str:
     """Create the branch from base_sha, apply the patch, commit and push. Returns the head sha."""
     work = cfg.work_dir / f"issue-{number}" / "repo"
