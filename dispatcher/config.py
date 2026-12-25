@@ -22,6 +22,14 @@ class Config:
     sandbox_cmd: tuple[str, ...] = ("sandbox/run.sh",)
     sandbox_timeout_s: int = 2400
     poll_s: int = 60
+    slots: int = 2  # sandbox runs at once
+    max_attempts: int = 2  # a build interrupted by a restart is retried once, then failed
+    # Usage limit: when an empty run's log matches a marker, new runs pause for usage_pause_s.
+    usage_pause_s: int = 3600
+    usage_limit_markers: tuple[str, ...] = ("usage limit", "rate limit", "limit reached")
+    # Merge queue. Off: the dispatcher never merges. On: it merges ci_green PRs, one per tick.
+    # Only enable after the M4 rules are built (see README "Merge safety rules").
+    auto_merge: bool = False
     state_db: Path = Path("~/.local/state/factory/state.db").expanduser()
     work_dir: Path = Path("~/.local/state/factory/work").expanduser()
     pause_file: Path = Path("~/.config/factory-paused").expanduser()

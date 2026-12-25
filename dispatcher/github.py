@@ -14,6 +14,11 @@ class GitHubAPI(Protocol):
     def create_pr(self, head: str, base: str, title: str, body: str) -> dict[str, Any]: ...
     def comment(self, number: int, body: str) -> None: ...
     def check_runs(self, sha: str) -> list[dict[str, Any]]: ...
+    def pull(self, number: int) -> dict[str, Any]: ...
+    def behind_by(self, base: str, sha: str) -> int: ...
+    def update_branch(self, number: int) -> None: ...
+    def merge_pr(self, number: int, sha: str, title: str) -> None: ...
+    def issue_labels(self, number: int) -> set[str]: ...
 
 
 class GitHub:
@@ -66,3 +71,26 @@ class GitHub:
     def check_runs(self, sha: str) -> list[dict[str, Any]]:
         data = self._request("GET", f"/repos/{self.repo}/commits/{sha}/check-runs")
         return list(data.get("check_runs", []))
+
+    def pull(self, number: int) -> dict[str, Any]:
+        pr: dict[str, Any] = self._request("GET", f"/repos/{self.repo}/pulls/{number}")
+        return pr
+
+    def behind_by(self, base: str, sha: str) -> int:
+        data = self._request("GET", f"/repos/{self.repo}/compare/{base}...{sha}")
+        return int(data["behind_by"])
+
+    def update_branch(self, number: int) -> None:
+        self._request("PUT", f"/repos/{self.repo}/pulls/{number}/update-branch", {})
+
+    def merge_pr(self, number: int, sha: str, title: str) -> None:
+        # sha pins the merge to the reviewed head: GitHub refuses if the branch moved since.
+        self._request(
+            "PUT",
+            f"/repos/{self.repo}/pulls/{number}/merge",
+            {"merge_method": "squash", "sha": sha, "commit_title": title},
+        )
+
+    def issue_labels(self, number: int) -> set[str]:
+        issue = self._request("GET", f"/repos/{self.repo}/issues/{number}")
+        return {label["name"] for label in issue.get("labels", [])}

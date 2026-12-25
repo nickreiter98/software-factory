@@ -1,0 +1,25 @@
+# systemd user service: runs the dispatcher loop and restarts it after a crash or a Pi reboot.
+#
+# Install on the Pi (adjust WorkingDirectory to where the software-factory repo lives):
+#   mkdir -p ~/.config/systemd/user
+#   cp dispatcher/factory-dispatcher.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now factory-dispatcher
+#   loginctl enable-linger "$USER"     # keeps user services running without a login after reboot
+#
+# Logs: journalctl --user -u factory-dispatcher -f
+
+[Unit]
+Description=Software factory dispatcher
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/software-factory
+ExecStart=%h/.local/bin/uv run python -m dispatcher run
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=default.target
